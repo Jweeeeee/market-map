@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark"><title>潮汐 · 市场地图</title>
+
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0c141f">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'none'; base-uri 'none'; object-src 'none'; connect-src 'none'">
+<link rel="icon" href="./tide.svg">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0" aria-hidden="true">
+<symbol id="matrix" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="11" rx="1"/><rect x="15" y="3" width="6" height="6" rx="1"/><rect x="3" y="18" width="8" height="3" rx="1"/><rect x="15" y="13" width="6" height="8" rx="1"/></symbol>
+<symbol id="bubbles" viewBox="0 0 24 24"><circle cx="8" cy="14" r="5.7"/><circle cx="16.6" cy="6.5" r="3.9"/><circle cx="18.7" cy="17.5" r="2.6"/></symbol>
+<symbol id="search" viewBox="0 0 24 24"><circle cx="10.6" cy="10.6" r="7.4"/><path d="m16 16 5 5"/></symbol>
+<symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
+<symbol id="next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></symbol>
+<symbol id="data" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0"/></symbol>
+<symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+<symbol id="wave" viewBox="0 0 24 24"><path d="M2 13h5l3-9 4 16 3-10 2 3h3"/></symbol>
+<symbol id="bars" viewBox="0 0 24 24"><path d="M5 20V9m7 11V4m7 16v-7" stroke-width="3"/></symbol>
+<symbol id="layers" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+<symbol id="link" viewBox="0 0 24 24"><path d="M6 18 19 5M8 5h11v11"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="3"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l14-8z"/></symbol>
+</svg>
+<header><div class="wrap top">
+<div class="brand"><svg width="38" height="36" viewBox="0 0 38 36" aria-hidden="true"><path fill="#48e0cc" d="M1 24 11 7h8L8 26Z"/><path fill="#71aaff" d="M11 28 26 3h8L18 30Z"/><path fill="#44ddc7" d="m21 31 10-17h7L28 31Z"/></svg>潮汐<span>市场地图</span></div>
+<nav id="views"><button data-view="map" class="on"><svg class="ic"><use href="#matrix"/></svg>热力矩阵</button><button data-view="orb"><svg class="ic"><use href="#bubbles"/></svg>流体气泡</button><button data-view="flow"><svg class="ic"><use href="#wave"/></svg>资金水位</button></nav>
+<div class="right">
+<button id="find" aria-label="搜索" title="搜索（/）"><svg class="ic"><use href="#search"/></svg><span>股票名称 / 代码</span><kbd>/</kbd></button>
+<button id="info" class="square" aria-label="数据覆盖与口径" title="数据覆盖与口径"><svg class="ic"><use href="#data"/></svg></button>
+<button id="full" class="square" aria-label="全屏" title="全屏"><svg class="ic"><use href="#expand"/></svg></button>
+</div></div></header>
+<main class="wrap">
+<div id="loading">正在打开潮汐市场地图…</div>
+<section id="ui" hidden>
+<div id="feed"></div>
+<div class="tools"><div id="markets" class="strip"></div>
+<div class="controls"><div id="periods" class="switch"></div>
+<label><svg class="ic"><use href="#layers"/></svg><select id="group" aria-label="分组方式"><option value="sector">行业板块</option><option value="concept">概念题材</option></select></label>
+<label><svg class="ic"><use href="#bars"/></svg><select id="size" aria-label="面积依据"></select></label>
+</div></div>
+<div id="summary"></div>
+<section id="flow" hidden></section>
+<div id="market">
+<div id="orbControls" hidden></div>
+<section id="grid"></section>
+<div id="orbBox" hidden><canvas id="orbs" aria-label="可拖动行情气泡，点击查看详情"></canvas><div id="orbHint"></div></div>
+<footer id="notes"></footer>
+</div>
+</section></main>
+<div id="tip" hidden></div>
+<dialog id="panel"><div id="inside"></div></dialog>
+<script src="./viewer.js"></script>
+</body></html>
