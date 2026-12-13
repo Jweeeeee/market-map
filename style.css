@@ -437,3 +437,34 @@ header{position:sticky;top:0;z-index:3}
 #tide-import [hidden] {display:none}
 #tide-import button:disabled {opacity:.55;cursor:wait}
 #tide-import button:focus-visible {outline:2px solid #8cc4ff;outline-offset:2px}
+
+.feedWrap{display:flex;gap:16px;align-items:center;border-bottom:1px solid var(--edge);padding:10px 0}
+.feedWrap #feed{border:0;padding:0;flex:1;min-width:0}
+#lens{display:flex;align-items:center;gap:3px;background:#101a28;padding:3px;border-radius:8px;border:1px solid #253347;flex:none}
+#lens a{display:block;color:#a4b6cf;border-radius:5px;font-size:13px;line-height:24px;padding:0 11px;white-space:nowrap}
+#lens .on{background:#173c3a;color:#6af2d7;font-weight:600}
+#feedStatus{color:#edc586;font-size:13px;padding:9px 0}
+.horizons{display:flex;gap:3px;margin-top:6px;justify-content:center;align-items:center}
+.horizons i{height:6px;width:12px;background:#abb7cc70;border-radius:1px}
+.horizons i.pos{background:#ff98a2}.horizons i.neg{background:#68edc2}
+.horizons i.zero{background:#ccd6e4}.horizons i.na{opacity:.27}
+.online .tile strong{letter-spacing:0;padding-inline:2px}
+.online .controls select{min-width:90px}
+.online #feed .feedLine span{font-size:12px}
+.online #grid .zoom .tile strong{padding:0 3px}
+@media(max-width:940px){.feedWrap:has(#lens:not([hidden])){display:grid;gap:7px;padding:9px 0;grid-template-columns:1fr}
+ #lens{width:max-content}#lens a{font-size:12px}
+ .online #feed .feedLine{display:flex;flex-wrap:wrap;gap:2px 7px}.online #feed .feedLine span{flex-basis:auto}
+ .online #feed button{font-size:12px}
+ .online .controls{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:5px}.online .controls #periods{display:flex;width:auto;flex-wrap:nowrap;grid-column:1;overflow:auto}
+ .online .controls #periods button{flex:1;padding:3px}
+ .online .controls label {max-width:102px}
+ .online .controls label svg{display:none}.online .controls select{padding-left:6px;padding-right:15px}
+}
+@media(max-width:520px){.online #feed .feedLine span{flex-basis:100%;font-size:11px}.online #feed .feedLine {font-size:12px}
+ .online .controls{grid-template-columns:1fr 1fr}
+ .online .controls #periods{grid-column:1/-1}
+ .online .controls label{max-width:none}
+ .online .controls select{width:100%}
+ .online .controls #periods button{font-size:13px}
+}

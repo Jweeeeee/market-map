@@ -6,9 +6,9 @@
 
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0c141f">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'none'; base-uri 'none'; object-src 'none'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'none'; base-uri 'none'; object-src 'none'; connect-src https://qt.gtimg.cn https://web.ifzq.gtimg.cn https://push2.eastmoney.com">
 <link rel="icon" href="./tide.svg">
-<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./style.css?v=bd5452cdcc">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0" aria-hidden="true">
@@ -38,7 +38,7 @@
 <main class="wrap">
 <div id="loading">正在打开潮汐市场地图…</div>
 <section id="ui" hidden>
-<div id="feed"></div>
+<div class="feedWrap"><div id="lens" hidden></div><div id="feed"></div></div><div id="feedStatus" role="status" hidden></div>
 <div class="tools"><div id="markets" class="strip"></div>
 <div class="controls"><div id="periods" class="switch"></div>
 <label><svg class="ic"><use href="#layers"/></svg><select id="group" aria-label="分组方式"><option value="sector">行业板块</option><option value="concept">概念题材</option></select></label>
@@ -55,5 +55,5 @@
 </section></main>
 <div id="tip" hidden></div>
 <dialog id="panel"><div id="inside"></div></dialog>
-<script src="./viewer.js"></script>
+<script src="./viewer.js?v=14920bcbcc"></script>
 </body></html>
