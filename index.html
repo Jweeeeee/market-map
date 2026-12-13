@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#0c141f">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'none'; base-uri 'none'; object-src 'none'; connect-src https://qt.gtimg.cn https://web.ifzq.gtimg.cn https://push2.eastmoney.com">
 <link rel="icon" href="./tide.svg">
-<link rel="stylesheet" href="./style.css?v=bd5452cdcc">
+<link rel="stylesheet" href="./style.css?v=e97b622432">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0" aria-hidden="true">
@@ -52,8 +52,42 @@
 <div id="orbBox" hidden><canvas id="orbs" aria-label="可拖动行情气泡，点击查看详情"></canvas><div id="orbHint"></div></div>
 <footer id="notes"></footer>
 </div>
-</section></main>
+</section></main><section class="wrap" id="attPage" hidden aria-label="散户注意力地图">
+ <div class="attLead">
+  <div><h1>散户注意力 <small id="attKind"></small></h1>
+   <p id="attStatus" aria-live="polite"></p></div>
+  <div class="attTools">
+   <button id="attLive" hidden></button>
+   <div class="attDate"><button id="attPrev" aria-label="前一交易日">‹</button>
+    <select id="attDay" aria-label="样本日期"></select>
+    <button id="attNext" aria-label="后一交易日">›</button></div>
+   <div id="attTimes" class="switch"></div>
+  </div>
+ </div>
+ <div id="attCards"></div>
+ <div class="attTools attBar">
+  <div class="switch" id="attFilters">
+   <button data-attfilter="all">全部</button><button data-attfilter="hot">讨论升温</button>
+   <button data-attfilter="quiet">价稳升温</button>
+  </div>
+  <input id="attFind" type="search" placeholder="搜索样本名称 / 代码" aria-label="搜索本期样本">
+  <div class="attLegend"><span>大小看帖量档</span><span><i class="up">●</i> 涨　<i class="down">●</i> 跌</span><span class="attGold">◎ 升温　◉ 强升温</span></div>
+ </div>
+ <div id="attBoard">
+  <div class="attSurface">
+   <div id="attCaption"></div>
+   <div id="attSky" aria-label="讨论量气泡"></div>
+  </div>
+  <section class="attTable">
+   <div class="attGrid" id="attHead">证券<button data-attsort="posts">帖量档</button><button data-attsort="multiple">升温</button><button data-attsort="change">涨跌</button></div>
+   <div id="attRank"></div>
+  </section>
+ </div>
+ <p class="attFoot">升温指至少 5 条原帖且达到前 5 个交易日同一时刻中位数的 1.5 倍，3 倍起强升温。价稳指涨跌幅绝对值不超过 2%。缺样或基数为零不算倍数。讨论量不代表看多或买入。</p>
+ <details id="attInfo"><summary>样本、时点和数据来源</summary><p id="attMethod"></p></details>
+</section>
+
 <div id="tip" hidden></div>
 <dialog id="panel"><div id="inside"></div></dialog>
-<script src="./viewer.js?v=08465b3d33"></script>
+<script src="./viewer.js?v=d01410da99"></script>
 </body></html>
