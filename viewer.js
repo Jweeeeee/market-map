@@ -1143,7 +1143,7 @@ const markets={a:'全部A股',main:'沪深主板',growth:'创业板',star:'科�
 const periods=[1,5,20,60,120,-1,-2,-3,-5], boardKeys=['main','growth','star','bj','hk','etf']
 const sizes={amount:'成交额',cap:'流通市值',move:'涨跌幅绝对值',ratio:'相对成交量',equal:'等面积'}
 const sum=arr=>arr.reduce((a,b)=>a+b,0), avg=arr=>arr.length?sum(arr)/arr.length:null
-let data,index,universe=[],stocks=[],groups=[],date='',mode='a',period=1,metric='amount',view='map',groupBy='sector',picked=null
+let data,index,universe=[],stocks=[],groups=[],date='',mode='a',period=1,metric='amount',view=$('#views [data-view]').dataset.view,groupBy='sector',picked=null
 const reason=s=>s.status==='pending'?'待报价':s.status==='inactive'?'无成交':s.status==='halt'?'停牌':s.status!=='ok'?'行情缺失':s.date!==date?'旧行情':!ok(s.change)?(period===1?'缺前收':'历史不足'):''
 const tone=n=>!n?'#344255':n>0?['#69333f','#943948','#c44250','#dc414b','#f0494c'][level(n)]:['#13433f','#10594d','#0b7560','#078465','#069a70'][level(n)]
 function level(n){let v=Math.abs(n)/Math.sqrt(period>0?period:-245*period);return v<0.7?0:v<1.7?1:v<3?2:v<5?3:4}
@@ -1355,7 +1355,7 @@ function runStudy({asOf,panels}){
  const dir=n=>n>0?'up':n<0?'down':'flat'
  const level=n=>2*Math.abs(n)
  const groupBy='sector'
- let mode='a',view='map',k=1,metric='activity',picked=null,groups=[],stocks=[],orbPositions=new Map,bubbleIds=[],scope=''
+ let mode='a',view=$('#views [data-view]').dataset.view,k=1,metric='activity',picked=null,groups=[],stocks=[],orbPositions=new Map,bubbleIds=[],scope=''
  let handle=0
  const pool=panels.flatMap(({title,hotspots})=>hotspots.map(({title:t,reason,verify})=>{
   const [id,name]=t.split(' ')
