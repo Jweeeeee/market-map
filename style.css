@@ -14,6 +14,14 @@ header{background:#0c141f;border-bottom:1px solid var(--edge)}
 .brand>span{font-size:15px;color:#a9b9cb;font-weight:500;letter-spacing:1.6px}
 .brand>svg{width:34px}
 nav{height:100%;gap:26px}
+@media(min-width:931px) and (max-width:1450px){
+ header .top{gap:clamp(14px,1.7vw,24px)}
+ header .top nav{gap:clamp(9px,1.2vw,17px)}
+}
+@media(min-width:931px) and (max-width:1250px){
+ header .top #find{width:36px;padding:0;justify-content:center}
+ header .top #find span,header .top #find kbd,header .top .brand>span{display:none}
+}
 nav :is(button,.attLink){height:100%;position:relative;color:#90a1b8;font-size:15px;font-weight:600;gap:8px;padding:0 4px}
 nav :is(button,.attLink).on{color:var(--mint)}
 nav :is(button,.attLink).on:after{position:absolute;content:"";bottom:-1px;height:3px;left:0;right:0;border-radius:6px 6px 0 0;background:var(--mint)}
@@ -92,15 +100,19 @@ footer button{color:var(--mint);margin-left:8px}
 #themeSwitch button[aria-pressed=true],.familyFilter button[aria-pressed=true]{color:#89ede2;background:#17383d}
 .familyFilter button{border-radius:7px;color:#bfcee2;background:#1b293d;padding:8px 10px;font-size:13px}
 .familyFilter button:disabled{opacity:.5;cursor:default}
-#orbBox.themeLanes.six{min-height:635px}
-@media(max-width:1000px){#orbBox.themeLanes.six{min-height:820px}}
-@media(max-width:700px){#orbBox.themeLanes.six{min-height:1190px}#themeCaption{display:none}}
+#orbBox.themeLanes{container-type:inline-size}
+#orbBox.themeLanes #orbs{touch-action:pan-y pinch-zoom}
+@container (min-width:660px) and (max-width:880px){
+ .themeHead{gap:5px;padding-inline:8px;font-size:13px}
+ .themeHead strong{font-size:14px}
+ .themeHead b small{display:none}
+}
+@media(max-width:700px){#themeCaption{display:none}}
 @media(min-width:880px){#grid.featured{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:700px){
  #orbControls:has(.switch button:nth-child(4)) .switch{flex:1;justify-content:space-evenly}
  #orbControls:has(.switch button:nth-child(4)) .switch button{padding-inline:4px;font-size:12px}
  #orbControls:has(.switch button:nth-child(4)) #freeze{padding-inline:7px}
- #orbBox.themeLanes{min-height:610px}
 }
 @media(max-width:375px){#orbControls:has(.switch button:nth-child(4)) #freeze .ic{display:none}}
 .tbtn{height:36px;gap:6px;padding:0 12px;font-size:13px}
