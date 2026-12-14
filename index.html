@@ -6,9 +6,9 @@
 
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0c141f">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'none'; base-uri 'none'; object-src 'none'; connect-src https://qt.gtimg.cn https://web.ifzq.gtimg.cn https://push2.eastmoney.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'none'; base-uri 'none'; object-src 'none'; connect-src 'self' https://qt.gtimg.cn https://web.ifzq.gtimg.cn https://push2.eastmoney.com">
 <link rel="icon" href="./tide.svg">
-<link rel="stylesheet" href="./style.css?v=e97b622432">
+<link rel="stylesheet" href="./style.css?v=498e4e7673">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0" aria-hidden="true">
@@ -86,8 +86,74 @@
  <p class="attFoot">升温指至少 5 条原帖且达到前 5 个交易日同一时刻中位数的 1.5 倍，3 倍起强升温。价稳指涨跌幅绝对值不超过 2%。缺样或基数为零不算倍数。讨论量不代表看多或买入。</p>
  <details id="attInfo"><summary>样本、时点和数据来源</summary><p id="attMethod"></p></details>
 </section>
-
+<section class="wrap" id="rotPage" hidden aria-label="板块轮动">
+ <div class="rot-top">
+  <div><h1>板块轮动 <span>日线回放</span></h1><p id="rotSummary">载入行业历史…</p></div>
+  <div class="switch" id="rotViews" aria-label="展示方式">
+   <button data-rview="tiles" class="on" aria-pressed="true"><svg class="ic" aria-hidden="true"><use href="#matrix"/></svg>行业矩阵</button>
+   <button data-rview="strips" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#bars"/></svg>历史热力图</button>
+  </div>
+ </div>
+ <div id="rotBody" hidden>
+  <section class="rot-control">
+   <div class="rot-transport">
+    <div class="rot-dateBox"><button id="rotPlay" aria-label="播放历史"></button><div><input id="rotDate" aria-label="回放交易日" type="date"><small id="rotTradeNo"></small></div></div>
+    <div class="rot-rail">
+     <div class="rot-legend" id="rotTopCounts"></div>
+     <div class="rot-track"><canvas id="rotTrack" aria-label="所选日及以前各交易日低、中、高位行业占比"></canvas><input id="rotScrub" aria-label="回放日期" type="range" step="1"></div>
+     <div class="rot-marks"></div>
+    </div>
+    <div class="rot-steps"><button id="rotPrev" aria-label="上一个交易日"><svg class="ic"><use href="#next"/></svg></button><button id="rotNext" aria-label="下一个交易日"><svg class="ic"><use href="#next"/></svg></button><button id="rotEnd">最新</button>
+    <select id="rotSpeed" aria-label="回放速度"><option value="1000">1×</option><option value="500" selected>2×</option><option value="250">4×</option><option value="125">8×</option></select></div>
+   </div>
+   <button type="button" aria-expanded="false" aria-controls="rotOptions rotSegments rotSizing" id="rotOptionsButton"></button>
+   <div class="rot-options" id="rotOptions">
+    <label>位置周期<select id="rotWindow" aria-label="计算价格分位的交易日数"><option value="60">60 日</option><option value="120" selected>120 日</option><option value="250">250 日</option><option value="500">500 日</option></select></label>
+    <label>强弱周期<select id="rotPace" aria-label="比较涨跌的交易日数"><option value="5">5 日</option><option value="20">20 日</option></select></label>
+    <label>图中历史<select id="rotSpan" aria-label="小图与热力图显示天数"><option value="20">20 日</option><option value="60" selected>60 日</option><option value="120">120 日</option><option value="250">250 日</option><option value="500">500 日</option></select></label>
+    <label>排列<select id="rotOrder" aria-label="行业排列"><option value="fixed">固定位置</option><option value="bottom">低位优先</option><option value="top">高位优先</option><option value="lead">强弱排序</option><option value="turn">成交占比</option></select></label>
+    <div class="rot-search"><svg class="ic" aria-hidden="true"><use href="#search"/></svg><input id="rotFind" type="search" placeholder="查找行业" aria-label="查找行业" autocomplete="off"></div>
+   </div>
+  </section>
+  <div id="rotSegments" role="group" aria-label="按位置与相对表现筛选"></div>
+  <div id="rotSizing">
+   <div class="rot-sizeSwitch"><b>面积</b>
+    <div class="switch" id="rotSize" role="group" aria-label="行业矩阵面积">
+     <button data-area="cap" aria-pressed="true">总市值</button><button data-area="amount" aria-pressed="false">成交额</button><button data-area="equal" aria-pressed="false">等面积</button>
+    </div>
+   </div>
+   <span id="rotBasis"></span>
+  </div>
+  <div class="rot-sub"><div class="rot-key"><strong>价格分位</strong><span>低位 ≤30%</span><i></i><span>高位 ≥70%</span></div><span id="rotBaseline"></span><span id="rotRange"></span></div>
+  <div id="rotTiles"></div>
+  <details id="rotMinor" hidden><summary>查看小格行业</summary><div></div></details>
+  <div id="rotStrips" hidden>
+   <div id="rotStripHeader"></div><div id="rotLines"></div>
+  </div>
+  <p id="rotEmpty" hidden>没有符合条件的行业。<button type="button">清除筛选</button></p>
+  <div id="rotTip" role="status" hidden></div>
+  <details class="rot-foot"><summary>如何看位置和强弱 · 数据范围与限制</summary>
+   <p>每格一个行业。大数字是行业内个股价格分位的中位数，线是它过去各交易日的位置，统一用 0 到 100 的纵轴。蓝色表示低位，琥珀色表示高位。红绿数字仅表示股票涨跌幅中位数。点击任意格查看详细轨迹。</p>
+   <p id="rotCapCoverage"></p>
+   <p>成交额模式按截至回放日的近 5 或 20 个交易日合计成交额分配面积，随强弱周期切换。所选范围会铺满画面，详情中的成交占比始终与全部 A 股比较。小格放不下的数字可点开查看，也可以在下方展开小格列表。等面积适合逐项比较。</p>
+   <p>每只股票在所选周期内必须每天都有有效收盘。统计低于当日收盘的天数，同价天数计一半，除以总天数得到分位。30% 和 70% 为观察线。不同周期、日期参与计算的股票可能不同。默认排列让市值格在回放时保持位置，成交额模式尽量保留相邻关系。</p>
+   <p>强弱比较行业与同期全 A 可比股票的涨跌幅中位数。行业成交占比取同一时段行业成交额除以全 A 成交额，含成交有效但历史较短的股票。市场成交活跃度不能证明资金净流入。行业划分与国证、申万不同。</p>
+   <p id="rotCoverage"></p>
+  </details>
+ </div>
+ <dialog id="rotDialog" aria-labelledby="rotName">
+  <div class="rot-dialogHead"><div><small>行业历史 · 收盘回放</small><h2 id="rotName"></h2></div><button class="square" id="rotClose" aria-label="关闭行业详情"><svg class="ic"><use href="#close"/></svg></button></div>
+  <div class="rot-dialogBody">
+   <div id="rotDetailCap"></div>
+   <div id="rotInspector"></div>
+   <div id="rotDetailSpan" class="switch"></div>
+   <div id="rotCharts" tabindex="0" role="group" aria-label="位置、相对强弱和成交占比，按左右方向键逐日查看"></div>
+   <div id="rotDetailFoot"></div>
+  </div>
+ </dialog>
+</section>
+<section class="wrap" id="replayOnline" hidden aria-label="时间机器"></section>
 <div id="tip" hidden></div>
 <dialog id="panel"><div id="inside"></div></dialog>
-<script src="./viewer.js?v=d01410da99"></script>
+<script src="./viewer.js?v=4c4f633841"></script>
 </body></html>

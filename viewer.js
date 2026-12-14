@@ -787,11 +787,17 @@ async function pull(){
   if(!updates.size)throw Error('no quotes')
   const phases=[MarketClock.session(false),MarketClock.session(true)]
   let count=0
+  const captured=[]
   for(const s of batch){
    const q=updates.get(s.id)
-   if(q&&MarketClock.fresh(q,phases[+(s.board==='hk')])){applyTick(s,q);count++}
+   if(q&&MarketClock.fresh(q,phases[+(s.board==='hk')])){
+    applyTick(s,q);count++
+    if(phases[0].state==='open'&&s.board!=='etf'&&s.board!=='hk'&&q.status==='ok'&&q.stamp===s.stamp)
+     captured.push([s.id,q.stamp,q.pct,q.amount,q.price,q.volume])
+   }
    s.lastAttempt=now;s.lastPhase=phases[+(s.board==='hk')].state
   }
+  if(captured.length)tideTicks.append(captured).catch(()=>{replayUnavailable=true})
   if(!count){notice='行情时间不符合当前时段，已排除。稍后重试。';retryAt=Date.now()+30000}
   else {failures=0;notice='';cacheClose(new Set(batch.map(s=>s.board)))}
   expire()
@@ -830,16 +836,25 @@ function startLive(){
  window.addEventListener('pageshow',()=>{if(!document.hidden){expire();renderTick();schedule(0)}})
  schedule(0)
 }
+let replayUnavailable=false
 function onlineInfo(){
  const a=tradeScope(),f=a.filter(usable),no=a.filter(s=>s.status==='inactive').length
  const d=state=>`<div class="row"><span class="left">${markets[state]}</span><b>${num(data.expected[state])} 只</b></div>`
  show('<strong>行情与覆盖</strong>',`<div class="eyebrow">腾讯财经 · 浏览器直接读取 · 北京时间</div>
   <p>${markets[mode]} ${num(a.length)} 只。${num(f.length)} 只有成交，${no} 只无成交，${num(a.length-f.length-no)} 只等待报价或数据无效。</p>
   <h3>更新方式</h3><p>页面在前台时，交易时段按批次轮询。每批最多 400 只，间隔至少 5 秒。盘中只统计交易日期相符且 120 秒内的有效报价。收盘按行情源标注的交易日加载，记录时间可能晚于收盘。</p>
-  <p>分批刷新期间各板块的覆盖可能不同。点击证券查看详情时固定本次截面。达到限频或断网会退避重试。仅留存本设备的休市行情缓存。</p>
+  <p>分批刷新期间各板块的覆盖可能不同。点击证券查看详情时固定本次截面。达到限频或断网会退避重试。</p>
+  <h3>时间机器 · 本机分时</h3><p>本浏览器保留休市缓存，以及看盘时收到的最近一个交易日的 A 股分时，仅存本机。长时段回放抽取最多 36 个时间点。清除后，继续看盘会重新积累。${replayUnavailable?'本次分时记录失败，请检查浏览器存储空间。':''}</p>
+  <button id="clearTideTicks" class="follow">清除本机分时</button>
   <h3>证券范围 · ${data.catalogDate}</h3>${boardKeys.map(d).join('')}<p>全部 A 股取沪深和北交所的本期名单，北交所和港股只覆盖已收录标的。行业为展示分组。概念来自历史标签，可重叠。首次载入和切换市场需要时间。</p>
   <h3>读图方法</h3><p>红涨绿跌。分组为可比样本等权涨跌，面积按所选指标压缩。小色条从左至右对应 60 日、20 日、5 日和当日方向。近 5、20、60 日采用行情源的区间字段，与未复权收盘价计算的结果可能有差异。港股和无该字段的标的不计入区间统计。点个股可查最长五年未复权日线。总市值由报价与股本交叉校验，无法核实的值留空。</p>
   <p>成交额只代表活跃度。资金方向仅在独立数据有效时显示。所有信息仅供个人研究。</p>`)
+ $('#clearTideTicks').onclick=async e=>{
+  const btn=e.currentTarget
+  btn.disabled=true
+  try{await tideTicks.clear();btn.textContent='本机分时已清除';replayUnavailable=false}
+  catch{btn.textContent='清除失败，请检查浏览器权限'}
+ }
 }
 async function historyFor(s){
  if(!online||!usable(s))return false
@@ -977,7 +992,7 @@ function capitalRanks(f){
   (a.map((r,i)=>'<div class="flowRow" title="'+esc(r.name)+'　净额 '+signedYi(r.net)+' 亿元　当日涨跌 '+pct(r.pct)+'"><small>'+String(i+1).padStart(2,'0')+'</small><strong>'+esc(r.name)+'</strong><span class="'+dir(r.pct)+'">'+pct(r.pct)+'</span><div class="track"><i style="width:'+(Math.abs(r.net)*100/max).toFixed(3)+'%"></i></div><b>'+signedYi(r.net)+'</b></div>').join('')||'<p class="empty">该方向无有效记录</p>')+'</section>'
  }
 
- return '<div class="moneyHeader"><div><h2>行业资金流向</h2><small>'+esc(f.metric)+' · '+rows.length+' 个行业 · '+(f.stamp?'来源时间 '+esc(f.stamp):'历史日报 '+esc(f.date))+(rows.length>pos.length+neg.length?' · 零净额 '+(rows.length-pos.length-neg.length):'')+'</small></div><div class="source">'+source+'</div></div>'+
+ return '<div class="moneyHeader" id="netRankHeader"><div><h2>行业资金流向</h2><small>'+esc(f.metric)+' · '+rows.length+' 个行业 · '+(f.stamp?'来源时间 '+esc(f.stamp):'历史日报 '+esc(f.date))+(rows.length>pos.length+neg.length?' · 零净额 '+(rows.length-pos.length-neg.length):'')+'</small></div><div class="source">'+source+'</div></div>'+
  '<div class="flowRibbon" aria-label="按行业净额绝对值汇总"><span class="up">流入侧合计 <b>+'+yi(sum(pos.map(x=>x.net)))+' 亿</b></span><div><i style="flex:'+sum(pos.map(x=>x.net))+'"></i><i style="flex:'+(-sum(neg.map(x=>x.net)))+'"></i></div><span class="down">流出侧合计 <b>'+yi(sum(neg.map(x=>x.net)))+' 亿</b></span></div>'+
  '<div class="fundGrid ranks">'+ranking(pos,true)+ranking(neg,false)+'</div><footer>'+esc(f.note)+'<br>左右条形使用同一比例，百分比为行业当日涨跌。两侧合计按行业净额分别汇总，未追踪具体资金去向。主力净额按供应商交易分类统计，不能据此推断市场新增资金或跨行业转账。行业分类可能与矩阵不同。</footer>'
 }
@@ -1068,19 +1083,24 @@ function renderMoney(){
  const full=wideFlow(),day=full&&period===1,section=isFamily()?'短线六组':isFeatured()?'题材聚类':groupBy==='concept'?'概念题材':mode==='etf'?'基金分类':'行业板块'
  const hist=(f?.history||[]).filter(x=>ok(x.net)&&x.date<=archiveDate).slice(period===1?-10:-5)
  const showNet=full&&hist.length&&hist.at(-1).date===archiveDate&&(period===1||period===5&&hist.length===5&&hist.every((r,i)=>r.date===waterSeries.a.sector[''].at(i-5)[0]))
- const showRanks=day&&f?.groups?.length
+ const showRanks=day&&f?.date===date&&f?.groups?.length
  const sub=esc([markets[mode],g?.key||section,periodName(period)].join(' · '))
  const available=period===1?'':periodStart()+' 至 '+archiveDate
  const note=showRanks?'':full?'该区间缺少完整的行业主力净额。'+(showNet?'':'市场主力净额也没有完整区间。'):'该范围没有可核实的主力净额。'
+ const lens=typeof industryLens==='function'?industryLens(f,g):''
  const rank=leaders(g?g.list:stocks)
  const panel=parts.map(([m,k],i)=>turnoverCard(m,k,i)).join('')+(parts.length===2?'':showNet?netPlot(hist):rank)
  area.innerHTML='<div class="moneyHeader currentScope"><div><h2>资金水位 <small>'+sub+'</small></h2></div><small>'+available+'</small><div id="indexTurn" hidden></div></div>'+
- '<div class="fundGrid topGrid">'+panel+'</div>'+
- (showRanks?'':'<div class="scopeNote"><span>'+note+' 成交额只反映交易活跃度，无法判断资金流向。</span><button data-reset-flow>查看全 A 当日资金流 '+ic('next')+'</button></div>')+
+ lens+'<div class="fundGrid topGrid">'+panel+'</div>'+
+ (showRanks||lens&&full&&period!==1?'':'<div class="scopeNote"><span>'+note+' 成交额只反映交易活跃度，无法判断资金流向。</span>'+(!day?'<button data-reset-flow>查看全 A 当日资金流 '+ic('next')+'</button>':'')+'</div>')+
  (showNet||parts.length===2?'<div class="leaderStrip">'+rank+'</div>':'')+
  (showRanks?capitalRanks(f):!g?turnoverGroups():'<button class="expand allMembers" data-sector="'+orbGroup+'">查看板块全景和全部成分 '+ic('next')+'</button>')+
  '<footer class="sources">成交额按 '+archiveDate+' 的证券名单和行业、概念标签回溯，仅统计各日有成交的样本。概念总计按证券去重。人民币与港元分列。成分排行沿用矩阵指标，成交额、市值和相对量取截面值，涨跌看所选周期。</footer>'
  if(showNet)wireNet(hist)
+ if(lens)wireIndustryLens()
+ if(full&&$('#rotationNav')&&!$('#rotationNav').hidden){
+  area.querySelector('.moneyHeader h2').insertAdjacentHTML('beforeend','<a class="rotJump" href="#rotation">板块轮动 '+ic('next')+'</a>')
+ }
  for(const [i,[m,k]] of parts.entries()){
   const node=$(i?'#waterHK .plotHere':'#water .plotHere')
   if(node)drawWater(selectedRows(m,k,true),node)
@@ -1158,6 +1178,175 @@ async function pollFlow(){
  }finally{netBusy=false;if(view==='flow')paintOnlineNet()}
 }
 
+// Browser price effects and CNI historical changes have different constituents.
+// Their only shared controls are the measure, ranking and detail gestures.
+const renderOnlineValue=(()=>{
+ const capDigits=(v,n=2)=>v.toLocaleString('zh-CN',{minimumFractionDigits:n,maximumFractionDigits:n})
+const capScale=(v,signed=false)=>(signed&&v>0?'+':'')+(Math.abs(v)>=10000?capDigits(v/10000)+' 万亿':capDigits(v)+' 亿')
+const capPct=(v,unit='%',n=2)=>(v>0?'+':'')+capDigits(v,n)+unit
+const capNumber=(v,share)=>share?capPct(v,' 点',Math.abs(v)<.01?4:3):capScale(v,true)
+
+ let source='live',windowId=1,level=2,measure='amount',expanded=false,detail='',scope=''
+ let archive=null,loading=false,failed=false
+ function load(){
+  if(archive||loading||failed)return
+  loading=true
+  Promise.resolve().then(()=>window.tideExtra('value')).then(payload=>{
+   if(!Array.isArray(payload?.windows)||!payload.windows.length)throw Error('empty')
+   archive=payload.windows
+  }).catch(()=>{failed=true}).finally(()=>{
+   loading=false
+   if(source==='history'&&view==='flow')render()
+  })
+ }
+ function estimate(focus){
+  const phase=MarketClock.session(false),rows=[]
+  let earliest='',latest='',n=0
+  if(period!==1)return null
+  for(const group of focus?[focus]:groups){
+   let begin=0,finish=0
+   for(const s of group.list){
+    if(s.status!=='ok'||s.date!==date||!MarketClock.fresh(s,phase)||
+       ![s.totalCap,s.prev,s.price].every(v=>ok(v)&&v>0))continue
+    const end=s.totalCap/1e8,start=end*s.prev/s.price
+    if(!ok(start)||start<=0)continue
+    if(!earliest||s.stamp<earliest)earliest=s.stamp
+    if(!latest||s.stamp>latest)latest=s.stamp
+    n++
+    if(focus)rows.push({stock:s.id,name:s.name,begin:start,finish:end})
+    else{begin+=start;finish+=end}
+   }
+   if(!focus&&begin>0)rows.push({focus:groups.indexOf(group),name:group.key,begin,finish})
+  }
+  if(!n)return null
+  const begin=sum(rows.map(r=>r.begin)),finish=sum(rows.map(r=>r.finish))
+  for(const r of rows){
+   r.delta=r.finish-r.begin
+   r.rate=100*(r.finish/r.begin-1)
+   r.newShare=100*r.finish/finish
+   r.shift=r.newShare-100*r.begin/begin
+  }
+  const stamps=earliest.slice(11)+(latest===earliest?'':' – '+latest.slice(11))
+  return {begin,finish,start:'参考前收',end:date,stamps,rows,count:n,total:groupPool(focus).length,stocks:!!focus}
+ }
+ const toggle=(key,v,name,on)=>'<button type="button" data-cv-'+key+'="'+v+'" aria-pressed="'+on+'">'+name+'</button>'
+ function chart(x,focus,history){
+  const share=measure==='share'
+  const rows=(history?x.levels[level]:x.rows).map((r,i)=>{
+   const v=share?r.shift:r.delta
+   return {...r,id:String(i),value:Math.abs(v)<1e-9?0:v}
+  })
+  const plus=rows.filter(r=>r.value>0).sort((a,b)=>b.value-a.value)
+  const minus=rows.filter(r=>r.value<0).sort((a,b)=>a.value-b.value)
+  const max=Math.max(1e-9,plus[0]?.value||0,-(minus[0]?.value||0))
+  const unit=x.stocks?'只':'个行业',flat=rows.length-plus.length-minus.length
+  const tabs='<div class="cvBar"><div class="cvSwitch" role="group" aria-label="行业市值指标">'+
+    toggle('measure','amount',history?'总市值增减':'股价影响估算',!share)+toggle('measure','share',history?'市值占比变化':'估算占比变化',share)+'</div>'+
+    (history?'<div class="cvSwitch" role="group" aria-label="国证行业层级">'+toggle('level',1,'一级 · 11',level===1)+toggle('level',2,'二级 · 30',level===2)+'</div>':
+     '<small>分批报价 · '+esc(x.stamps)+'</small>')+'</div>'
+  const title=history?'国证'+(level===1?'一级':'二级')+'行业 · 静态估值样本':esc(focus?focus.key+' · 成分股':markets[mode]+' · 行业')+' · 按当前股本估算'
+  const count=history?'纳入公司 '+num(x.beforeN)+' / '+num(x.beforeTotal)+' → '+num(x.count)+' / '+num(x.total):
+    '可比 '+num(x.count)+' / '+num(x.total)+' 只'+(x.count<x.total?' · 部分覆盖':'')
+  const change=x.finish-x.begin
+  const info='<div class="cvHead"><div><span>'+title+'</span><small>'+count+'</small></div>'+
+    '<div class="cvTotal"><div><small>'+esc(x.start)+'</small><b>'+capScale(x.begin)+'</b></div><i>→</i><div><small>'+esc(x.end)+'</small><b>'+capScale(x.finish)+'</b></div></div>'+
+    '<div class="cvDelta"><small>'+(history?'样本总市值变化':'价格影响合计')+'</small><strong class="'+dir(change)+'">'+capScale(change,true)+' <span>'+pct(change/x.begin*100)+'</span></strong></div></div>'
+  function row(r,i){
+   const opened=history&&r.id===detail
+   const act=history?'data-cv-detail="'+r.id+'" aria-expanded="'+opened+'"':x.stocks?'data-id="'+esc(r.stock)+'"':'data-focus-group="'+r.focus+'"'
+   const extra=opened?'<div class="cvMore"><span>市值变化<b>'+capScale(r.delta,true)+' · '+pct(r.rate)+'</b></span>'+
+    '<span>样本内占比<b>'+capDigits(r.oldShare)+'% → '+capDigits(r.newShare)+'%</b></span>'+
+    '<span>行业公司纳入比例<b>'+capDigits(r.beforeCoverage,1)+'% → '+capDigits(r.coverage,1)+'%</b></span></div>':''
+   return '<button type="button" class="cvRow" '+act+'><span class="cvOrder">'+String(i+1).padStart(2,'0')+'</span><span class="cvName">'+esc(r.name)+'</span>'+
+    '<span class="cvTrack" aria-hidden="true"><i style="width:'+(Math.abs(r.value)*100/max).toFixed(4)+'%"></i></span>'+
+    '<b>'+capNumber(r.value,share)+'</b><span class="cvLast">'+(share?capDigits(r.newShare)+'%':pct(r.rate))+'</span><span class="cvArrow" aria-hidden="true">'+(opened?'−':history?'+':'›')+'</span></button>'+extra
+  }
+  function side(items,up){
+   const label=share?(up?'占比上升':'占比下降'):history?(up?'市值增加':'市值减少'):(up?'价格拉升':'价格拖累')
+   return '<section class="cvSide '+(up?'cvRise':'cvFall')+'"><div class="cvSideTop"><h3>'+(up?'↗ ':'↘ ')+label+' <small>'+items.length+' '+unit+'</small></h3><strong>'+capNumber(sum(items.map(r=>r.value)),share)+'</strong></div>'+
+    '<div class="cvCols"><span>'+(x.stocks?'股票':'行业')+'</span><span>'+(share?'增减（百分点）':'市值增减')+'</span><span>'+(share?'期末占比':'变化率')+'</span></div>'+
+    ((expanded?items:items.slice(0,5)).map(row).join('')||'<div class="cvFoot">没有该方向的样本</div>')+'</section>'
+  }
+  const note=history?'按巨潮资讯国证行业两期截面汇总，样本会随公司盈亏、上市和分类调整而变。行业变化取整至亿元，占比变化取至 0.001 个百分点，合计可能有尾差。':
+   '按当前总市值与参考前收估算股价影响。仅计入同日有效报价且有总市值的样本。'
+  const guide=history?'点行业查看两期对照。':x.stocks?'点股票查看详情。':'点行业查看成分股。'
+  return tabs+info+'<div class="cvGrid">'+side(plus,true)+side(minus,false)+'</div>'+
+    '<div class="cvBar cvEnd"><small>'+(share?'占比按各期样本总市值计算，点为百分点。':'两侧条形共用刻度。')+guide+(flat?' 持平 '+flat+' '+unit:'')+'</small>'+
+    (plus.length>5||minus.length>5?'<button class="cvExpand" data-cv-expand aria-expanded="'+expanded+'">'+(expanded?'收起排行 −':'展开全部涨跌项 · '+(plus.length+minus.length)+' +')+'</button>':'')+'</div>'+
+    '<div class="cvFoot"><span><b>市值增减不等于资金流入流出。</b>'+note+'</span></div>'
+ }
+ function handle(e){
+  const b=e.target.closest('button')
+  if(!b)return
+  const d=b.dataset
+  if(d.cvNet!==undefined){$('#onlineNet')?.scrollIntoView({block:'start'});return}
+  if(d.focusGroup!==undefined){orbGroup=d.focusGroup;drawView();window.scrollTo(0,0);return}
+  if(d.cvDetail!==undefined)detail=detail===d.cvDetail?'':d.cvDetail
+  else if(d.cvExpand!==undefined){expanded=!expanded;detail=''}
+  else{
+   if(d.cvSource){
+    source=d.cvSource
+    if(source==='live'&&period!==1){period=1;refresh(true);return}
+   }else if(d.cvMeasure)measure=d.cvMeasure
+   else if(d.cvLevel)level=+d.cvLevel
+   else if(d.cvWindow)windowId=+d.cvWindow
+   else if(d.cvRetry!==undefined)failed=false
+   else return
+   expanded=false;detail=''
+  }
+  const attr=[...b.attributes].find(a=>a.name.startsWith('data-cv-'))
+  const before=b.getBoundingClientRect().top
+  render()
+  const again=$('#onlineValue ['+attr.name+'="'+CSS.escape(attr.value)+'"]')
+  if(again){
+   again.focus({preventScroll:true})
+   if(d.cvExpand!==undefined&&!expanded)window.scrollBy(0,again.getBoundingClientRect().top-before)
+  }
+ }
+ function render(){
+  const host=$('#onlineValue')
+  if(!host)return
+  const focus=orbGroup===''?null:groups[+orbGroup]
+  const current=JSON.stringify([mode,period,groupBy,focus?.key])
+  const full=wideFlow()&&typeof window.tideExtra==='function'
+  if(current!==scope){
+   scope=current;source=full&&period!==1?'history':'live';windowId=period
+   expanded=false;detail=''
+  }
+  if(groupBy!=='sector'||!['a','main','growth','star','bj'].includes(mode)){
+   host.replaceChildren()
+   return
+  }
+  const history=full&&source==='history'
+  let content='<div class="cvBar cvTitle"><h3>'+(focus?'成分股市值增减':'行业市值增减')+'</h3>'+
+   (full?'<div class="cvSwitch" role="group" aria-label="市值数据范围">'+toggle('source','live','当日估算',!history)+toggle('source','history','国证历史',history)+'</div>':'')+'</div>'
+  if(wideFlow()&&$('#onlineNet')){
+   content+='<div class="cvCaption"><small>市值变化与主力净额分开统计</small><button data-cv-net>当日资金流向 ↓</button></div>'
+  }
+  if(history){
+   load()
+   if(failed)content+='<div class="cvFoot" role="status">行业档案加载失败。<button data-cv-retry class="cvExpand">重试</button></div>'
+   else if(!archive)content+='<div class="cvFoot" role="status">正在读取历史行业截面…</div>'
+   else{
+    const x=archive.find(w=>w.period===windowId)
+    content+='<div class="cvBar cvHistory"><div class="cvSwitch" role="group" aria-label="市值档案区间">'+
+     archive.map(w=>toggle('window',w.period,w.period===1?'1日':periodName(w.period),w===x)).join('')+'</div>'+
+     '<small>独立档案 · 截至 '+esc(archive[0].end)+'</small></div>'
+    content+=x?chart(x,null,true):'<div class="cvFoot">本区间缺少同口径截面，请选择其他档案区间。</div>'
+   }
+  }else{
+   const x=estimate(focus)
+   content+=x?chart(x,focus,false):'<div class="cvFoot">'+
+    (period!==1?'该范围缺少区间市值截面。<button class="cvExpand" data-cv-source="live">切到当日估算</button>':
+     '尚无可核实的总市值和参考前收。'+(full?'可切换「国证历史」查看行业档案。':''))+'</div>'
+  }
+  host.innerHTML='<section id="capLens" aria-label="行业总市值与样本占比">'+content+'</section>'
+  host.onclick=handle
+ }
+ return render
+})()
+
+
 // Amount and comparison returns have different denominators. A longer return
 // window must not discard today's turnover for a newly listed security.
 function renderOnlineMoney(){
@@ -1209,13 +1398,21 @@ function renderOnlineMoney(){
  }
  const rank=leaders(comparable)
  area.innerHTML='<div class="moneyHeader currentScope"><h2>资金水位 <small>'+esc(focus?.key||(isFamily()?'六组去重合计':isFeatured()?'三题材去重合计':markets[mode]))+'</small></h2><small>'+esc(date)+' · 分批报价 · 北京时间</small></div>'+
-  '<div class="fundGrid topGrid">'+parts.map(totalCard).join('')+(parts.length===1?rank:'')+'</div>'+
+  '<div id="onlineValue"></div><div class="fundGrid topGrid">'+parts.map(totalCard).join('')+(parts.length===1?rank:'')+'</div>'+
   (parts.length===2?'<div class="leaderStrip">'+rank+'</div>':'')+
   '<div class="scopeNote">成交额按当日已取得的有效样本汇总，同一证券只计一次。周期只影响涨跌比较。成交额无法判断资金流向。'+(groupBy==='concept'?'概念成分可能重叠，板块合计不可相加。':'')+'</div>'+
   (focus?'<button class="expand allMembers" data-sector="'+orbGroup+'">查看板块全景和全部成分 '+ic('next')+'</button>':parts.map(rotation).join(''))+
   '<div id="onlineNet"></div>'
  for(const b of area.querySelectorAll('[data-focus-group]'))b.onclick=()=>{orbGroup=b.dataset.focusGroup;drawView();window.scrollTo(0,0)}
  paintOnlineNet()
+ renderOnlineValue()
+ if(groupBy==='sector'&&['a','main','growth','star','bj'].includes(mode)){
+  const link=document.createElement('a')
+  link.className='tideCross'
+  link.href=window.tideRoute('rotation',focus?{sector:focus.key}:{})
+  link.textContent=focus?'查看行业轮动 ›':'查看板块轮动 ›'
+  area.querySelector('.currentScope').append(link)
+ }
 }
 
 const $=sel=>document.querySelector(sel), $$=sel=>[...document.querySelectorAll(sel)]
@@ -1227,7 +1424,7 @@ const val=n=>ok(n)?Math.abs(n)>=1e12?(n/1e12).toFixed(2)+'万亿':Math.abs(n)>=1
 const num=n=>n.toLocaleString('en-US'),unit=s=>s.board==='hk'?'港元':'元'
 const markets={a:'全部A股',main:'沪深主板',growth:'创业板',star:'科创板',bj:'北交所',hk:'港股',both:'A＋港股',etf:'场内ETF'}
 const periods=[1,5,20,60,120,-1,-2,-3,-5], boardKeys=['main','growth','star','bj','hk','etf']
-const sizes={amount:'成交额',cap:'流通市值',move:'涨跌幅绝对值',ratio:'相对成交量',equal:'等面积'}
+const sizes={amount:'成交额',totalCap:'总市值',cap:'流通市值',move:'涨跌幅绝对值',ratio:'相对成交量',equal:'等面积'}
 const featuredNames=['华为','DeepSeek','影视']
 const familyNames=['国产科技巨头','国产机器人','国产半导体','情绪消费','资本运作','散户情绪']
 const bothSets=[...featuredNames,...familyNames]
@@ -1289,7 +1486,7 @@ function setMarket(m){
  const preserve=mode===m
  mode=m
  if(online&&mode==='hk')period=1
- let valid=Object.keys(sizes).filter(k=>!((m==='both'&&k==='amount'))&&!(k==='cap'&&['hk','both','bj','etf'].includes(m)))
+ let valid=Object.keys(sizes).filter(k=>!((m==='both'&&k==='amount'))&&!(k==='cap'&&['hk','both','bj','etf'].includes(m))&&!(k==='totalCap'&&['both','etf'].includes(m)))
  if(!valid.includes(metric)||metric==='equal'&&!preserve)metric=m==='both'?'equal':'amount'
  $('#size').innerHTML=valid.map(k=>'<option value="'+k+'">'+sizes[k]+'</option>').join('')
  $('#size').value=metric
@@ -1338,14 +1535,15 @@ function groupPool(g){
 }
 function drawView(){
  stopOrbs();hideTip()
- if(document.body.classList.contains('attentionOpen'))return
+ if(document.body.matches('.attentionOpen,.rotationOpen'))return
  themeSwitcher()
  $('#market').hidden=view==='flow'
  $('#flow').hidden=view!=='flow'
  for(let el of $$('[data-view]'))el.classList.toggle('on',el.dataset.view===view)
  paintFeed()
  $('#size').setAttribute('aria-label',view==='flow'?'成分排行依据':'面积依据')
- $('#size').title=view==='flow'?'选择下方成分排行依据，成交额和主力净额各自统计':'面积依据'
+ $('#size').title=view==='flow'?'只调整成分排行，行业总市值与主力净额分别统计':'面积依据'
+ for(const option of $('#size').options)option.textContent=(view==='flow'?'成分 · ':'')+sizes[option.value]
  const group=orbGroup===''?null:groups[+orbGroup]
  const pool=groupPool(group),shown=group?group.list:stocks
  let up=shown.filter(s=>s.change>0).length,down=shown.filter(s=>s.change<0).length,flat=shown.length-up-down
@@ -1460,9 +1658,9 @@ async function init(){
  $('#grid').onpointermove=e=>showTip(index.get(e.target.closest('[data-id]')?.dataset.id),e)
  $('#grid').onpointerleave=hideTip
  addEventListener('scroll',hideTip)
- addEventListener('keydown',e=>{if(!$('#panel').open&&!e.ctrlKey&&!e.metaKey&&e.key==='/'){e.preventDefault();if(document.body.classList.contains('attentionOpen'))$('#attFind').focus();else openList()}})
+ addEventListener('keydown',e=>{if(!$('#panel').open&&!e.ctrlKey&&!e.metaKey&&e.key==='/'){e.preventDefault();if(document.body.classList.contains('attentionOpen'))$('#attFind').focus();else if(document.body.classList.contains('rotationOpen'))$('#rotFind').focus();else openList()}})
  let tid
- addEventListener('resize',()=>{clearTimeout(tid);tid=setTimeout(()=>{if(document.body.classList.contains('attentionOpen'))return;if(view==='map')drawTiles();else if(view==='orb')startOrbs();if(dialog().open&&picked&&$('#chart'))drawChart()},100)})
+ addEventListener('resize',()=>{clearTimeout(tid);tid=setTimeout(()=>{if(document.body.matches('.attentionOpen,.rotationOpen'))return;if(view==='map')drawTiles();else if(view==='orb')startOrbs();if(dialog().open&&picked&&$('#chart'))drawChart()},100)})
  archiveDate=date;archiveItems=data.items
  if(online){loadCache();expire()}
  if(online){
@@ -1474,6 +1672,7 @@ async function init(){
  }
  setMarket(mode)
  if(typeof initAttention==='function')initAttention()
+ if(typeof initRotation==='function')initRotation()
  startLive()
 }
 return init()
@@ -1955,10 +2154,188 @@ function runAttention({data,grades}){
 }
 
 const research={"asOf":"2026-12-11","panels":[{"title":"电子与通信设备","hotspots":[{"title":"601138.SH 工业富联","reason":"弱势、分歧、弱势、弱势","verify":"平稳、平稳、平稳、降温"},{"title":"688041.SH 海光信息","reason":"分歧、强势、偏弱、弱势","verify":"平稳、升温、升温、平稳"},{"title":"300308.SZ 中际旭创","reason":"偏强、分歧、弱势、弱势","verify":"升温、降温、降温、降温"},{"title":"002475.SZ 立讯精密","reason":"弱势、弱势、弱势、弱势","verify":"升温、平稳、降温、降温"},{"title":"002415.SZ 海康威视","reason":"偏弱、分歧、强势、偏强","verify":"平稳、平稳、平稳、降温"},{"title":"688981.SH 中芯国际","reason":"弱势、分歧、强势、弱势","verify":"升温、降温、升温、降温"},{"title":"300502.SZ 新易盛","reason":"分歧、分歧、弱势、弱势","verify":"平稳、降温、平稳、降温"},{"title":"688008.SH 澜起科技","reason":"偏强、强势、弱势、弱势","verify":"平稳、降温、降温、降温"}]},{"title":"电气设备","hotspots":[{"title":"300750.SZ 宁德时代","reason":"偏强、弱势、弱势、弱势","verify":"升温、平稳、降温、降温"},{"title":"000333.SZ 美的集团","reason":"分歧、分歧、强势、强势","verify":"平稳、降温、平稳、平稳"},{"title":"000651.SZ 格力电器","reason":"偏弱、弱势、强势、强势","verify":"平稳、升温、升温、升温"},{"title":"600690.SH 海尔智家","reason":"强势、强势、强势、强势","verify":"升温、平稳、升温、升温"},{"title":"300124.SZ 汇川技术","reason":"偏强、强势、强势、弱势","verify":"平稳、平稳、平稳、降温"},{"title":"300274.SZ 阳光电源","reason":"分歧、弱势、弱势、弱势","verify":"平稳、降温、降温、降温"},{"title":"600487.SH 亨通光电","reason":"偏强、偏强、弱势、弱势","verify":"平稳、降温、降温、降温"},{"title":"600089.SH 特变电工","reason":"分歧、分歧、分歧、弱势","verify":"升温、平稳、平稳、降温"}]},{"title":"有色金属","hotspots":[{"title":"600111.SH 北方稀土","reason":"偏强、强势、弱势、弱势","verify":"平稳、降温、平稳、降温"},{"title":"601600.SH 中国铝业","reason":"偏强、分歧、弱势、弱势","verify":"平稳、平稳、平稳、降温"},{"title":"000807.SZ 云铝股份","reason":"弱势、弱势、弱势、弱势","verify":"升温、平稳、降温、降温"},{"title":"603799.SH 华友钴业","reason":"偏强、强势、分歧、弱势","verify":"升温、降温、平稳、降温"},{"title":"600362.SH 江西铜业","reason":"分歧、分歧、弱势、弱势","verify":"平稳、平稳、降温、降温"},{"title":"600549.SH 厦门钨业","reason":"偏强、偏强、弱势、弱势","verify":"平稳、降温、降温、降温"},{"title":"000630.SZ 铜陵有色","reason":"分歧、偏弱、弱势、弱势","verify":"平稳、降温、降温、降温"},{"title":"600219.SH 南山铝业","reason":"分歧、分歧、弱势、弱势","verify":"平稳、升温、平稳、降温"}]},{"title":"银行","hotspots":[{"title":"601398.SH 工商银行","reason":"分歧、弱势、强势、强势","verify":"平稳、平稳、平稳、平稳"},{"title":"601288.SH 农业银行","reason":"偏弱、弱势、强势、强势","verify":"平稳、平稳、平稳、平稳"},{"title":"601988.SH 中国银行","reason":"弱势、弱势、偏强、强势","verify":"平稳、平稳、平稳、平稳"},{"title":"600036.SH 招商银行","reason":"分歧、偏弱、偏强、强势","verify":"平稳、平稳、平稳、平稳"},{"title":"601166.SH 兴业银行","reason":"分歧、弱势、强势、强势","verify":"升温、平稳、平稳、平稳"},{"title":"601658.SH 邮储银行","reason":"弱势、偏弱、偏强、强势","verify":"升温、平稳、平稳、平稳"},{"title":"600000.SH 浦发银行","reason":"分歧、弱势、强势、强势","verify":"平稳、降温、平稳、平稳"},{"title":"000001.SZ 平安银行","reason":"分歧、分歧、强势、强势","verify":"平稳、平稳、平稳、升温"}]},{"title":"医药制造","hotspots":[{"title":"600276.SH 恒瑞医药","reason":"分歧、强势、强势、弱势","verify":"平稳、平稳、降温、降温"},{"title":"688506.SH 百利天恒","reason":"分歧、强势、强势、分歧","verify":"升温、平稳、平稳、降温"},{"title":"000538.SZ 云南白药","reason":"分歧、强势、强势、强势","verify":"平稳、平稳、升温、升温"},{"title":"600436.SH 片仔癀","reason":"强势、强势、强势、强势","verify":"升温、升温、升温、平稳"},{"title":"002001.SZ 新和成","reason":"强势、分歧、弱势、弱势","verify":"降温、平稳、平稳、降温"},{"title":"002422.SZ 科伦药业","reason":"偏强、强势、强势、强势","verify":"平稳、降温、降温、降温"},{"title":"600196.SH 复星医药","reason":"分歧、强势、弱势、弱势","verify":"平稳、降温、平稳、降温"},{"title":"000999.SZ 华润三九","reason":"分歧、强势、强势、强势","verify":"升温、升温、升温、升温"}]},{"title":"汽车","hotspots":[{"title":"002594.SZ 比亚迪","reason":"分歧、弱势、弱势、弱势","verify":"平稳、平稳、平稳、降温"},{"title":"600104.SH 上汽集团","reason":"弱势、弱势、弱势、弱势","verify":"升温、升温、升温、升温"},{"title":"000338.SZ 潍柴动力","reason":"偏弱、偏弱、弱势、弱势","verify":"升温、降温、降温、降温"},{"title":"601689.SH 拓普集团","reason":"强势、偏弱、强势、分歧","verify":"平稳、平稳、平稳、平稳"},{"title":"601633.SH 长城汽车","reason":"弱势、弱势、弱势、弱势","verify":"升温、升温、升温、升温"},{"title":"600066.SH 宇通客车","reason":"分歧、偏强、强势、强势","verify":"平稳、平稳、平稳、平稳"},{"title":"601127.SH 赛力斯","reason":"偏强、分歧、弱势、弱势","verify":"平稳、平稳、降温、降温"},{"title":"000625.SZ 长安汽车","reason":"强势、偏弱、弱势、弱势","verify":"升温、平稳、平稳、降温"}]},{"title":"软件服务","hotspots":[{"title":"688256.SH 寒武纪","reason":"偏弱、偏强、分歧、弱势","verify":"平稳、平稳、平稳、降温"},{"title":"600406.SH 国电南瑞","reason":"分歧、偏强、强势、强势","verify":"升温、平稳、平稳、平稳"},{"title":"688111.SH 金山办公","reason":"弱势、分歧、弱势、分歧","verify":"升温、平稳、平稳、降温"},{"title":"002230.SZ 科大讯飞","reason":"弱势、偏弱、弱势、弱势","verify":"升温、平稳、平稳、降温"},{"title":"300442.SZ 润泽科技","reason":"弱势、弱势、弱势、弱势","verify":"平稳、降温、降温、降温"},{"title":"301269.SZ 华大九天","reason":"偏强、强势、强势、分歧","verify":"升温、平稳、平稳、平稳"},{"title":"688702.SH 盛科通信","reason":"分歧、强势、偏弱、弱势","verify":"升温、平稳、升温、平稳"},{"title":"688521.SH 芯原股份","reason":"偏弱、偏强、弱势、弱势","verify":"平稳、降温、降温、降温"}]},{"title":"专用设备","hotspots":[{"title":"002371.SZ 北方华创","reason":"偏弱、弱势、弱势、弱势","verify":"升温、平稳、平稳、平稳"},{"title":"688012.SH 中微公司","reason":"偏弱、偏强、弱势、弱势","verify":"升温、平稳、升温、平稳"},{"title":"300760.SZ 迈瑞医疗","reason":"偏弱、强势、强势、强势","verify":"平稳、平稳、平稳、平稳"},{"title":"688072.SH 拓荆科技","reason":"强势、强势、分歧、强势","verify":"升温、升温、升温、平稳"},{"title":"600031.SH 三一重工","reason":"偏强、偏弱、分歧、偏强","verify":"平稳、平稳、平稳、降温"},{"title":"688082.SH 盛美上海","reason":"分歧、强势、分歧、弱势","verify":"升温、升温、升温、平稳"},{"title":"688361.SH 中科飞测","reason":"强势、强势、分歧、偏强","verify":"升温、升温、升温、升温"},{"title":"300604.SZ 长川科技","reason":"偏弱、强势、分歧、弱势","verify":"升温、平稳、升温、平稳"}]},{"title":"基础化工","hotspots":[{"title":"600309.SH 万华化学","reason":"偏强、偏强、偏弱、弱势","verify":"降温、平稳、平稳、降温"},{"title":"600989.SH 宝丰能源","reason":"偏强、强势、弱势、弱势","verify":"升温、平稳、降温、降温"},{"title":"000792.SZ 盐湖股份","reason":"偏强、强势、分歧、弱势","verify":"平稳、平稳、平稳、降温"},{"title":"600346.SH 恒力石化","reason":"强势、分歧、弱势、弱势","verify":"平稳、升温、升温、平稳"},{"title":"002493.SZ 荣盛石化","reason":"偏弱、弱势、弱势、弱势","verify":"平稳、降温、降温、降温"},{"title":"000408.SZ 藏格矿业","reason":"分歧、偏弱、弱势、弱势","verify":"升温、平稳、平稳、降温"},{"title":"002648.SZ 卫星化学","reason":"强势、强势、分歧、偏强","verify":"平稳、升温、平稳、降温"},{"title":"600160.SH 巨化股份","reason":"强势、偏弱、弱势、弱势","verify":"升温、降温、平稳、降温"}]},{"title":"酒饮茶","hotspots":[{"title":"600519.SH 贵州茅台","reason":"强势、强势、强势、强势","verify":"平稳、平稳、平稳、平稳"},{"title":"000858.SZ 五粮液","reason":"偏强、强势、强势、强势","verify":"平稳、升温、升温、升温"},{"title":"600809.SH 山西汾酒","reason":"偏弱、强势、强势、强势","verify":"平稳、升温、升温、升温"},{"title":"000568.SZ 泸州老窖","reason":"强势、强势、强势、强势","verify":"平稳、升温、升温、升温"},{"title":"605499.SH 东鹏饮料","reason":"强势、强势、强势、强势","verify":"平稳、升温、升温、升温"},{"title":"002304.SZ 洋河股份","reason":"强势、强势、偏强、偏弱","verify":"升温、升温、升温、升温"},{"title":"000596.SZ 古井贡酒","reason":"偏弱、强势、强势、强势","verify":"升温、升温、升温、升温"},{"title":"600600.SH 青岛啤酒","reason":"分歧、强势、强势、强势","verify":"平稳、升温、升温、升温"}]},{"title":"煤炭","hotspots":[{"title":"601088.SH 中国神华","reason":"偏强、偏弱、强势、强势","verify":"升温、平稳、平稳、平稳"},{"title":"601225.SH 陕西煤业","reason":"强势、强势、强势、强势","verify":"平稳、升温、平稳、平稳"},{"title":"601898.SH 中煤能源","reason":"强势、分歧、弱势、偏弱","verify":"平稳、降温、平稳、降温"},{"title":"600188.SH 兖矿能源","reason":"强势、分歧、弱势、弱势","verify":"平稳、平稳、平稳、平稳"},{"title":"002128.SZ 电投能源","reason":"弱势、弱势、弱势、分歧","verify":"升温、升温、升温、升温"},{"title":"600256.SH 广汇能源","reason":"强势、强势、强势、强势","verify":"平稳、升温、平稳、升温"},{"title":"601699.SH 潞安环能","reason":"分歧、弱势、弱势、弱势","verify":"升温、升温、升温、平稳"},{"title":"600985.SH 淮北矿业","reason":"强势、弱势、弱势、弱势","verify":"降温、升温、平稳、平稳"}]},{"title":"电力热力","hotspots":[{"title":"600900.SH 长江电力","reason":"偏弱、偏弱、强势、强势","verify":"平稳、平稳、升温、升温"},{"title":"600025.SH 华能水电","reason":"偏弱、偏强、强势、强势","verify":"平稳、平稳、平稳、平稳"},{"title":"003816.SZ 中国广核","reason":"分歧、强势、强势、强势","verify":"降温、升温、升温、升温"},{"title":"601985.SH 中国核电","reason":"偏弱、偏弱、强势、强势","verify":"平稳、平稳、平稳、平稳"},{"title":"600886.SH 国投电力","reason":"弱势、偏弱、强势、强势","verify":"升温、平稳、平稳、平稳"},{"title":"600795.SH 国电电力","reason":"弱势、弱势、偏强、强势","verify":"升温、平稳、平稳、平稳"},{"title":"600674.SH 川投能源","reason":"偏弱、弱势、强势、强势","verify":"平稳、平稳、平稳、平稳"},{"title":"600905.SH 三峡能源","reason":"分歧、弱势、弱势、弱势","verify":"升温、平稳、平稳、平稳"}]}]};
+// Paired views. Only fixed, hash-pinned assets from this site may be loaded.
+const tideWeb=(()=>{
+ const versions={"rotation.bin":"d26b9f783225ac60cdd985be9b678c18b322abf22b5874d3e6cb1388b4eab908","value.bin":"afd96a677845482e3ced0d7ee910a29f27f6d356cad4add44db71bffc48b0ac4","replay.bin":"528bcb58e65fdb983cb8753892d054d011e998273837c771d331e4a2f80958a8","rotation.js":"ff0035356401b5004311045486927a03de59fd8b3dfa330717b04db7b5729998","replay.js":"2fff44103aebfa791455b15943448a786e9f2e58f77e57e7ad5eb791268d5f82"}
+ const cache=new Map()
+ let key
+ const $=s=>document.querySelector(s)
+ function asset(name){
+  if(!Object.hasOwn(versions,name))throw Error('Unknown study')
+  return './'+name+'?v='+versions[name].slice(0,12)
+ }
+ function integrity(name){
+  return 'sha256-'+btoa(String.fromCharCode(...versions[name].match(/../g).map(x=>parseInt(x,16))))
+ }
+ async function read(name){
+  const file=name+'.bin'
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000)
+  try{
+   const response=await fetch(asset(file),{signal:controller.signal,integrity:integrity(file),credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'})
+   if(response.status!==200)throw Error('Archive unavailable')
+   const bytes=new Uint8Array(await response.arrayBuffer())
+   if(bytes.length>4000000||bytes.length<29)throw Error('Archive size')
+   const aad=new TextEncoder().encode('tide-aggregate-v1/'+name)
+   const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12),additionalData:aad},key,bytes.slice(12))
+   return await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).json()
+  }finally{clearTimeout(timer)}
+ }
+ window.tideExtra=function(name){
+  if(!key||!['rotation','value','replay'].includes(name))return Promise.reject(Error('Unavailable'))
+  if(!cache.has(name))cache.set(name,read(name).catch(e=>{cache.delete(name);throw e}))
+  return cache.get(name)
+ }
+ function load(name){
+  const file=name+'.js'
+  return new Promise((resolve,reject)=>{
+   const s=document.createElement('script')
+   s.src=asset(file);s.integrity=integrity(file);s.referrerPolicy='no-referrer'
+   s.onload=resolve;s.onerror=reject
+   document.head.append(s)
+  })
+ }
+ window.tideRoute=function(view,params={}){
+  const target=new URL(location.href)
+  target.search=new URLSearchParams(view?{view,...params}:params)
+  return target.href
+ }
+ function nav(current){
+  const el=$('#views')
+  el.closest('.top').classList.add('paired')
+  for(const [name,icon,title] of [['rotation','layers','板块轮动'],['attention','search','散户注意力'],['replay','clock','时间机器']]){
+   const a=document.createElement('a')
+   a.id=name+'Nav';a.className='attLink'
+   a.href=window.tideRoute(name)
+   a.innerHTML='<svg class="ic" aria-hidden="true"><use href="#'+icon+'"/></svg>'+title
+   if(name===current){a.classList.add('on');a.setAttribute('aria-current','page')}
+   el.append(a)
+  }
+  ;[...el.children].forEach((item,i)=>{
+   item.setAttribute('aria-label',item.textContent)
+   item.dataset.short=['气泡','矩阵','资金','轮动','注意力','回放'][i]
+   const label=document.createElement('span')
+   label.textContent=item.lastChild.textContent
+   item.lastChild.replaceWith(label)
+  })
+  if(!document.documentElement.requestFullscreen)$('#full').hidden=true
+ }
+ async function open(name,device){
+  const replay=name==='replay',title=replay?'时间机器':'板块轮动'
+  const root=$(replay?'#replayOnline':'#rotPage'),main=$('main'),notice=$('#loading')
+  document.title=title+' · 潮汐市场地图'
+  notice.textContent='正在读取'+title+'…'
+  notice.setAttribute('role','status')
+  for(const button of document.querySelectorAll('#views [data-view]')){
+   button.classList.remove('on')
+   button.onclick=()=>location.assign(window.tideRoute('',{tab:button.dataset.view}))
+  }
+  $('#find').hidden=$('#info').hidden=true
+  $('#full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
+  try{
+   const [data]=await Promise.all([window.tideExtra(name),load(name)])
+   main.hidden=true
+   root.hidden=false
+   if(replay){
+    document.body.classList.add('replayOpen')
+    await window.openTideReplay(root,data,device)
+   }else await window.openTideRotation(data,device)
+  }catch{
+   document.body.classList.remove('rotationOpen','replayOpen')
+   main.hidden=false;root.hidden=true
+   notice.textContent=title+'档案未载入。请检查网络，或用原专属链接重新打开。'
+   const retry=document.createElement('button')
+   retry.className='follow';retry.textContent='刷新重试';retry.onclick=()=>location.reload()
+   notice.append(document.createElement('br'),retry)
+  }
+ }
+ return {pair:k=>{key=k},nav,open}
+})()
+
+// Passive, local-only replay. Use accepted foreground observations; never fetch on a timer here.
+const tideTicks=(()=>{
+ const storeName='minutes'
+ let ready
+ function db(){
+  if(!ready)ready=new Promise((resolve,reject)=>{
+   const req=indexedDB.open('tide-market-session-v1',1)
+   req.onupgradeneeded=()=>req.result.createObjectStore(storeName)
+   req.onsuccess=()=>{
+    req.result.onversionchange=()=>{req.result.close();ready=null}
+    resolve(req.result)
+   }
+   req.onerror=()=>reject(req.error)
+   req.onblocked=()=>reject(Error('Storage unavailable'))
+  }).catch(e=>{ready=null;throw e})
+  return ready
+ }
+ async function append(rows){
+  if(!rows.length)return
+  const groups=new Map()
+  for(const [id,stamp,pct,amount,price,volume] of rows){
+   const when=stamp.slice(0,16)
+   if(!groups.has(when))groups.set(when,[])
+   groups.get(when).push([id,stamp.slice(17,19),pct,amount,price,volume])
+  }
+  const date=rows[0][1].slice(0,10)
+  const tx=(await db()).transaction(storeName,'readwrite')
+  const store=tx.objectStore(storeName)
+  const newest=store.openKeyCursor(null,'prev')
+  newest.onsuccess=()=>{
+   if(newest.result?.key.slice(0,10)>date)return
+   store.delete(IDBKeyRange.upperBound(date,true))
+   for(const [time,batch] of groups){
+    if(time.slice(0,10)!==date)continue
+    const get=store.get(time)
+    get.onsuccess=()=>{
+     const byId=new Map((get.result||[]).map(q=>[q[0],q]))
+     for(const q of batch)if(!byId.has(q[0])||byId.get(q[0])[1]<q[1])byId.set(q[0],q)
+     store.put([...byId.values()],time)
+    }
+   }
+  }
+  await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error)})
+ }
+ async function clear(){
+  const tx=(await db()).transaction(storeName,'readwrite')
+  tx.objectStore(storeName).clear()
+  await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error)})
+ }
+ window.readTideReplayTicks=async function(){
+  const tx=(await db()).transaction(storeName)
+  const store=tx.objectStore(storeName),get=store.getAllKeys()
+  const ticks=[]
+  get.onsuccess=()=>{
+   const days=get.result,date=days.at(-1)?.slice(0,10)
+   const keys=days.filter(t=>t.slice(0,10)===date)
+   // At most 36 full-market minutes in RAM, preserving both ends and the entire cross section.
+   ticks.stride=Math.max(1,Math.ceil(keys.length/36))
+   const count=Math.min(keys.length,36)
+   for(let i=0;i<count;i++){
+    const time=keys[Math.round(i*(keys.length-1)/Math.max(1,count-1))]
+    const frame=store.get(time)
+    frame.onsuccess=()=>{
+     for(const [id,,pct,amount,price,volume] of frame.result||[]){
+      ticks.push({date,time:time.slice(11),id,pct,amount,price,volume})
+     }
+    }
+   }
+  }
+  await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error)})
+  return ticks
+ }
+ return {append,clear}
+})()
+
+
 const accessKey='tides:map:device:v1'
 function saved(k){try{return localStorage.getItem(k)}catch{return null}}
 function save(k,v){try{localStorage.setItem(k,v)}catch{}}
 const fragment=new URLSearchParams(location.hash.slice(1))
+// Pasting the paired URL into an open public page may only change the fragment.
+addEventListener('hashchange',()=>{
+ const next=new URLSearchParams(location.hash.slice(1)).get('open')
+ if(next&&next!==fragment.get('open'))location.reload()
+})
 const token=fragment.get('open')||saved(accessKey)
 const lens=new URLSearchParams(location.search).get('view')
 async function unlock(v){
@@ -1972,6 +2349,7 @@ async function unlock(v){
  const {universe,tags,asof,families,grades}=await new Response(stream).json()
  if(!universe?.length)throw Error('目录为空')
  save(accessKey,v)
+ tideWeb.pair(key)
  const items=universe.map(([id,name,sector,board],order)=>({id,name,sector,board,order,status:'pending',bars:[],date:'',isST:/^\*?ST/.test(name)}))
  const expected={},sources={}
  for(const {board} of items){expected[board]=(expected[board]||0)+1;sources[board]='浏览器直连腾讯财经 · 价格时间以数据源为准。'}
@@ -2017,12 +2395,10 @@ function lensNav(connected,current){
   return
  }
  if(device){
-  const a=document.createElement('a'),dest=new URL(location.href)
-  dest.search='?view=attention'
-  a.id='attentionNav';a.className='attLink';a.textContent='散户注意力';a.href=dest.href
-  document.querySelector('#views').append(a)
+  tideWeb.nav(lens)
+  if(lens==='rotation'||lens==='replay'){await tideWeb.open(lens,device);return}
   if(lens==='attention'){runAttention(device);return}
- }else if(lens==='attention'||lens==='families'){
+ }else if(['attention','families','rotation','replay'].includes(lens)){
   document.querySelector('#loading').innerHTML='请在已配对的浏览器打开，或先用原来的专属链接访问一次。<br><a href="./">查看公开趋势短评</a>'
   return
  }
@@ -2040,6 +2416,11 @@ function lensNav(connected,current){
   document.body.classList.add('online')
   lensNav(true,'market')
   await runMap(device)
+  const query=new URLSearchParams(location.search)
+  if(query.get('tab')==='flow'&&query.get('panel')==='value'){
+   document.querySelector('#capLens [data-cv-source="history"]')?.click()
+   document.querySelector('#capLens')?.scrollIntoView({block:'start'})
+  }
  }else{
   const cache=lens==='study'?null:await TideImport.restore()
   if(cache)await window.onTideOnce(cache)
